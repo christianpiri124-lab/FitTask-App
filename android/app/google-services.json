@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "417910549443",
+    "project_id": "fittask-45c1d",
+    "storage_bucket": "fittask-45c1d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:417910549443:android:7303d87712c359a0946b76",
+        "android_client_info": {
+          "package_name": "com.example.fittask"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCDUHUAV_mbF10mRY1k6KgnIk2YUB24ix4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
