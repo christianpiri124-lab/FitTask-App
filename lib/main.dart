@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
+import 'package:cloud_firestore/cloud_firestore.dart'; // Impor Firestore
 import 'dart:async';
 import 'dart:math';
 
@@ -44,6 +45,56 @@ class _HomeScreenState extends State<HomeScreen> {
   int expToNextLevel = 100;
   
   bool isAiLoading = false;
+  bool isDbLoading = true; // Indikator memuat data dari server Google
+
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    loadHunterData(); // Ambil data dari server saat aplikasi menyala
+  }
+
+  // --- LOGIKA DATABASE CLOUD FIRESTORE ---
+  Future<void> loadHunterData() async {
+    try {
+      // Mengambil dokumen profil dummy dari koleksi 'hunters'
+      DocumentSnapshot doc = await _firestore.collection('hunters').doc('christian_profile').get();
+      
+      if (doc.exists) {
+        setState(() {
+          level = doc['level'] ?? 1;
+          currentExp = doc['currentExp'] ?? 0;
+          expToNextLevel = doc['expToNextLevel'] ?? 100;
+          isDbLoading = false;
+        });
+      } else {
+        // Jika data belum ada di server, buat data awal
+        await _firestore.collection('hunters').doc('christian_profile').set({
+          'playerName': playerName,
+          'rank': rank,
+          'level': level,
+          'currentExp': currentExp,
+          'expToNextLevel': expToNextLevel,
+        });
+        setState(() { isDbLoading = false; });
+      }
+    } catch (e) {
+      setState(() { isDbLoading = false; });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Gagal terhubung ke Cloud Database.")),
+      );
+    }
+  }
+
+Future<void> saveHunterDataToCloud() async {
+    // Memaksa sistem untuk menyimpan, dan membuat ruang baru jika ternyata belum ada
+    await _firestore.collection('hunters').doc('christian_profile').set({
+      'level': level,
+      'currentExp': currentExp,
+      'expToNextLevel': expToNextLevel,
+    }, SetOptions(merge: true));
+  }
 
   // --- KECERDASAN BUATAN (THE SYSTEM) ---
   Future<void> triggerSystemMessage() async {
@@ -73,7 +124,6 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             const Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
             const SizedBox(width: 8),
-            // Menggunakan Expanded agar tidak tumpah (overflow)
             const Expanded(child: Text("SYSTEM MESSAGE", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, letterSpacing: 2))),
           ],
         ),
@@ -101,6 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
         expToNextLevel = (expToNextLevel * 1.5).toInt();
       }
     });
+    saveHunterDataToCloud(); // Pemicu sinkronisasi cloud otomatis
   }
 
   void completeQuest(int index) {
@@ -142,71 +193,74 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: const Color(0xFF1E1E1E), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.blueAccent.withOpacity(0.3), width: 2)),
+      body: isDbLoading
+          ? const Center(child: CircularProgressIndicator(color: Colors.blueAccent)) // Tampilan loading database
+          : Padding(
+              padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(playerName, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-                      Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: Colors.blueAccent.withOpacity(0.2), borderRadius: BorderRadius.circular(20)), child: Text("Lv. $level", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))),
-                    ],
+                  // HUNTER CARD
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(color: const Color(0xFF1E1E1E), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.blueAccent.withOpacity(0.3), width: 2)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(playerName, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                            Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: Colors.blueAccent.withOpacity(0.2), borderRadius: BorderRadius.circular(20)), child: Text("Lv. $level", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text("Rank: $rank", style: const TextStyle(color: Colors.amber, fontStyle: FontStyle.italic)),
+                        const SizedBox(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text("EXP", style: TextStyle(fontSize: 12, color: Colors.grey)),
+                            Text("$currentExp / $expToNextLevel", style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(borderRadius: BorderRadius.circular(10), child: LinearProgressIndicator(value: currentExp / expToNextLevel, minHeight: 10, backgroundColor: Colors.grey[800], color: Colors.blueAccent)),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Text("Rank: $rank", style: const TextStyle(color: Colors.amber, fontStyle: FontStyle.italic)),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text("EXP", style: TextStyle(fontSize: 12, color: Colors.grey)),
-                      Text("$currentExp / $expToNextLevel", style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                    ],
+                  const SizedBox(height: 30),
+                  const Text("Daily Quests", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white70)),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: dailyQuests.length,
+                      itemBuilder: (context, index) {
+                        final quest = dailyQuests[index];
+                        final isDone = quest["isDone"];
+                        return Card(
+                          color: isDone ? Colors.grey[900] : const Color(0xFF1E1E1E),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: isDone ? Colors.transparent : Colors.blueAccent.withOpacity(0.2))),
+                          child: ListTile(
+                            leading: Icon(quest["icon"], color: isDone ? Colors.grey : Colors.amber),
+                            title: Text(quest["title"], style: TextStyle(decoration: isDone ? TextDecoration.lineThrough : null, color: isDone ? Colors.grey : Colors.white, fontWeight: FontWeight.w600)),
+                            subtitle: Text("+${quest["exp"]} EXP", style: TextStyle(color: isDone ? Colors.grey : Colors.blueAccent)),
+                            trailing: isDone
+                                ? const Icon(Icons.check_circle, color: Colors.green)
+                                : ElevatedButton(
+                                    style: ElevatedButton.styleFrom(backgroundColor: index == 2 ? Colors.redAccent : Colors.blueAccent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                                    onPressed: () => completeQuest(index),
+                                    child: Text(index == 2 ? "Mulai Plank" : "Selesaikan", style: const TextStyle(color: Colors.white)),
+                                  ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  ClipRRect(borderRadius: BorderRadius.circular(10), child: LinearProgressIndicator(value: currentExp / expToNextLevel, minHeight: 10, backgroundColor: Colors.grey[800], color: Colors.blueAccent)),
                 ],
               ),
             ),
-            const SizedBox(height: 30),
-            const Text("Daily Quests", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white70)),
-            const SizedBox(height: 12),
-            Expanded(
-              child: ListView.builder(
-                itemCount: dailyQuests.length,
-                itemBuilder: (context, index) {
-                  final quest = dailyQuests[index];
-                  final isDone = quest["isDone"];
-                  return Card(
-                    color: isDone ? Colors.grey[900] : const Color(0xFF1E1E1E),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: isDone ? Colors.transparent : Colors.blueAccent.withOpacity(0.2))),
-                    child: ListTile(
-                      leading: Icon(quest["icon"], color: isDone ? Colors.grey : Colors.amber),
-                      title: Text(quest["title"], style: TextStyle(decoration: isDone ? TextDecoration.lineThrough : null, color: isDone ? Colors.grey : Colors.white, fontWeight: FontWeight.w600)),
-                      subtitle: Text("+${quest["exp"]} EXP", style: TextStyle(color: isDone ? Colors.grey : Colors.blueAccent)),
-                      trailing: isDone
-                          ? const Icon(Icons.check_circle, color: Colors.green)
-                          : ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: index == 2 ? Colors.redAccent : Colors.blueAccent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                              onPressed: () => completeQuest(index),
-                              child: Text(index == 2 ? "Mulai Plank" : "Selesaikan", style: const TextStyle(color: Colors.white)),
-                            ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -234,7 +288,6 @@ class _PlankQuestScreenState extends State<PlankQuestScreen> {
 
   void startPlank() {
     setState(() => isStarted = true);
-    
     mainTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (plankTimeLeft > 0) {
         setState(() {

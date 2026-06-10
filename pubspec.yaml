@@ -12,6 +12,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   firebase_core: ^4.10.0
   google_generative_ai: ^0.4.7
+  cloud_firestore: ^6.5.0
 
 dev_dependencies:
   flutter_test:
